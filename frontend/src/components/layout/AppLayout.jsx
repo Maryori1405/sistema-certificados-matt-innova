@@ -1,5 +1,5 @@
 // frontend/src/components/layout/AppLayout.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -12,11 +12,41 @@ import {
   Menu,
   X
 } from 'lucide-react';
+import axiosClient from '../../api/axiosClient';
 
 export default function AppLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collaboratorsCount, setCollaboratorsCount] = useState(null);
   const navigate = useNavigate();
   const userData = JSON.parse(localStorage.getItem('user_data') || '{}');
+
+  // Consulta dinámica del conteo total de colaboradores en Neon Cloud
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchUsersCount = async () => {
+      try {
+        const res = await axiosClient.get('/users?limit=1');
+        if (isMounted) {
+          let count = 0;
+          if (Array.isArray(res.data)) {
+            count = res.data.length;
+          } else if (res.data) {
+            count = res.data.total ?? res.data.count ?? (Array.isArray(res.data.users) ? res.data.users.length : 0);
+          }
+          setCollaboratorsCount(count);
+        }
+      } catch (err) {
+        console.error('Error al obtener conteo dinámico de colaboradores:', err);
+      }
+    };
+
+    fetchUsersCount();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem('token_session');
@@ -32,7 +62,12 @@ export default function AppLayout({ children }) {
 
   const navItemsPrincipal = [
     { label: 'Panel de Control', path: '/admin/dashboard', icon: LayoutDashboard },
-    { label: 'Colaboradores', path: '/admin/colaboradores', icon: Users, badge: '82' },
+    { 
+      label: 'Colaboradores', 
+      path: '/admin/colaboradores', 
+      icon: Users, 
+      badge: collaboratorsCount !== null ? String(collaboratorsCount) : null 
+    },
     { label: 'Emitir Certificado', path: '/admin/emitir', icon: PlusCircle },
     { label: 'Lista de Certificados', path: '/admin/certificados', icon: FileText },
   ];
@@ -98,7 +133,7 @@ export default function AppLayout({ children }) {
                     className={({ isActive }) =>
                       `flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
                         isActive
-                          ? 'bg-[#1E56FF] text-white font-semibold shadow-sm'
+                          ? 'bg-[#1E56FF] text-white font-semibold shadow-xs'
                           : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                       }`
                     }
@@ -107,7 +142,16 @@ export default function AppLayout({ children }) {
                       <Icon className="w-4 h-4" />
                       <span>{item.label}</span>
                     </div>
-                    {item.badge && (
+                    {item.label === 'Colaboradores' && (
+                      item.badge !== null ? (
+                        <span className="bg-slate-800 text-[10px] text-slate-300 font-bold px-2 py-0.5 rounded-full border border-slate-700">
+                          {item.badge}
+                        </span>
+                      ) : (
+                        <span className="w-2 h-2 rounded-full bg-blue-500/60 animate-pulse mr-1"></span>
+                      )
+                    )}
+                    {item.label !== 'Colaboradores' && item.badge && (
                       <span className="bg-slate-800 text-[10px] text-slate-300 font-bold px-2 py-0.5 rounded-full border border-slate-700">
                         {item.badge}
                       </span>
@@ -132,7 +176,7 @@ export default function AppLayout({ children }) {
                     className={({ isActive }) =>
                       `flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
                         isActive
-                          ? 'bg-[#1E56FF] text-white font-semibold shadow-sm'
+                          ? 'bg-[#1E56FF] text-white font-semibold shadow-xs'
                           : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                       }`
                     }
@@ -158,7 +202,7 @@ export default function AppLayout({ children }) {
               closeSidebarOnMobile();
               handleLogout();
             }}
-            className="flex items-center space-x-3 text-xs text-rose-400 hover:text-rose-300 transition-colors w-full px-3 py-2 rounded-lg hover:bg-rose-500/10 font-medium"
+            className="flex items-center space-x-3 text-xs text-rose-400 hover:text-rose-300 transition-colors w-full px-3 py-2 rounded-lg hover:bg-rose-500/10 font-medium cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span>Cerrar Sesión</span>
@@ -172,7 +216,7 @@ export default function AppLayout({ children }) {
           {/* Botón Hamburguesa Móvil */}
           <button
             onClick={() => setSidebarOpen(true)}
-            className="lg:hidden p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            className="lg:hidden p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
             aria-label="Abrir menú"
           >
             <Menu className="w-5 h-5" />

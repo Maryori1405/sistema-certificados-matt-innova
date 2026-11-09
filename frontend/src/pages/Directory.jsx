@@ -25,11 +25,15 @@ const SECURITY_QUESTIONS = [
 export default function Directory() {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
+  const [roleFilter, setRoleFilter] = useState('todos');
   const [collaborators, setCollaborators] = useState([]);
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
+
+  // 12 filas exactas por página
+  const ITEMS_PER_PAGE = 12;
 
   // Estados del Modal de Registro
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -68,7 +72,8 @@ export default function Directory() {
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const res = await axiosClient.get(`/users?search=${encodeURIComponent(searchTerm)}&page=${currentPage}&limit=8`);
+      const roleParam = roleFilter !== 'todos' ? `&role=${encodeURIComponent(roleFilter)}` : '';
+      const res = await axiosClient.get(`/users?search=${encodeURIComponent(searchTerm)}${roleParam}&page=${currentPage}&limit=${ITEMS_PER_PAGE}`);
       
       let list = [];
       let total = 0;
@@ -81,10 +86,23 @@ export default function Directory() {
         total = res.data.total ?? res.data.users.length;
       }
 
+      // Filtro defensivo en cliente en caso el backend retorne la lista sin filtrar por rol
+      if (roleFilter !== 'todos') {
+        const filteredList = list.filter(u => 
+          (u.tipo_usuario && u.tipo_usuario.toLowerCase() === roleFilter.toLowerCase()) ||
+          (u.rol && u.rol.toLowerCase() === roleFilter.toLowerCase())
+        );
+        // Si el backend no soportaba el query param 'role', ajustamos el listado y el total
+        if (filteredList.length !== list.length) {
+          list = filteredList;
+          total = filteredList.length;
+        }
+      }
+
       setCollaborators(list);
       setTotalRecords(total);
       
-      const calculatedPages = Math.ceil(total / 8) || 1;
+      const calculatedPages = Math.ceil(total / ITEMS_PER_PAGE) || 1;
       setTotalPages(res.data?.totalPages || calculatedPages);
     } catch (err) {
       console.error('Error cargando colaboradores desde PostgreSQL:', err);
@@ -101,7 +119,7 @@ export default function Directory() {
       fetchUsers();
     }, 300);
     return () => clearTimeout(delayDebounce);
-  }, [searchTerm, currentPage]);
+  }, [searchTerm, roleFilter, currentPage]);
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
@@ -157,7 +175,6 @@ export default function Directory() {
     const targetId = user.id ?? user._id;
     setEditingUserId(targetId);
 
-    // Si el usuario ya tiene guardada una de las 4 opciones, se preserva; si no, se toma la primera
     const assignedQuestion = SECURITY_QUESTIONS.includes(user.pregunta_seguridad)
       ? user.pregunta_seguridad
       : SECURITY_QUESTIONS[0];
@@ -166,9 +183,9 @@ export default function Directory() {
       dni: user.dni || '',
       nombres: user.nombres || '',
       apellidos: user.apellidos || '',
-      correo_institucional: user.correo_institucional || '',
+      correo_institucional: user.correo_institucional || user.correo || '',
       password: '',
-      tipo_usuario: user.tipo_usuario || 'Practicante',
+      tipo_usuario: user.tipo_usuario || user.rol || 'Practicante',
       area_asignada: user.area_asignada || 'Ingeniería de Sistemas',
       estado: user.estado || 'Activo',
       pregunta_seguridad: assignedQuestion,
@@ -229,14 +246,20 @@ export default function Directory() {
 
   return (
     <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm p-6 space-y-6">
-      {/* Cabecera */}
+      {/* Cabecera y Filtros */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-slate-900">Directorio de Usuarios y Colaboradores</h2>
+          <div className="flex items-center space-x-2.5">
+            <h2 className="text-base font-bold text-slate-900">Directorio de Usuarios y Colaboradores</h2>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+              {totalRecords}
+            </span>
+          </div>
           <p className="text-xs text-slate-500">Gestión de accesos, roles y emisión de certificados digitales</p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Buscador de texto */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
@@ -247,13 +270,31 @@ export default function Directory() {
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              className="pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-600 w-64 bg-slate-50/50"
+              className="pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-600 w-56 bg-slate-50/50"
             />
           </div>
 
+          {/* Selector de Rol / Tipo */}
+          <div className="relative">
+            <select
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer"
+            >
+              <option value="todos">Todos los Roles</option>
+              <option value="Trabajador">Trabajador</option>
+              <option value="Practicante">Practicante</option>
+              <option value="Administrador">Administrador</option>
+            </select>
+          </div>
+
+          {/* Botón Nuevo Usuario */}
           <button 
             onClick={() => setIsModalOpen(true)}
-            className="bg-[#1E56FF] hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-2 transition-all shadow-sm cursor-pointer"
+            className="bg-[#1E56FF] hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-2 transition-all shadow-sm cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>+ Nuevo Usuario / Administrador</span>
@@ -261,7 +302,7 @@ export default function Directory() {
         </div>
       </div>
 
-      {/* Tabla */}
+      {/* Tabla (12 filas por página) */}
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
@@ -294,10 +335,10 @@ export default function Directory() {
             ) : (
               collaborators.map((item) => (
                 <tr key={item.id ?? item._id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="py-3.5 px-4 font-semibold text-slate-900 font-mono">{item.dni}</td>
-                  <td className="py-3.5 px-4 font-medium text-slate-900">{item.nombres} {item.apellidos}</td>
-                  <td className="py-3.5 px-4 text-slate-500 font-mono text-[11px]">{item.correo_institucional}</td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-2.5 px-4 font-semibold text-slate-900 font-mono">{item.dni}</td>
+                  <td className="py-2.5 px-4 font-medium text-slate-900">{item.nombres} {item.apellidos}</td>
+                  <td className="py-2.5 px-4 text-slate-500 font-mono text-[11px]">{item.correo_institucional || item.correo}</td>
+                  <td className="py-2.5 px-4">
                     <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
                       item.tipo_usuario === 'Administrador'
                         ? 'bg-amber-50 text-amber-800 border-amber-200 font-bold'
@@ -305,11 +346,11 @@ export default function Directory() {
                           ? 'bg-blue-50 text-blue-700 border-blue-200' 
                           : 'bg-purple-50 text-purple-700 border-purple-200'
                     }`}>
-                      {item.tipo_usuario}
+                      {item.tipo_usuario || item.rol}
                     </span>
                   </td>
-                  <td className="py-3.5 px-4 text-slate-600 font-medium">{item.area_asignada}</td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-2.5 px-4 text-slate-600 font-medium">{item.area_asignada}</td>
+                  <td className="py-2.5 px-4">
                     <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center space-x-1 ${
                       item.estado === 'Activo'
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -319,7 +360,7 @@ export default function Directory() {
                       <span>{item.estado}</span>
                     </span>
                   </td>
-                  <td className="py-3.5 px-4 text-right space-x-3">
+                  <td className="py-2.5 px-4 text-right space-x-3">
                     <button 
                       onClick={() => handleOpenEdit(item)}
                       className="text-amber-600 hover:text-amber-800 font-semibold text-xs inline-flex items-center space-x-1 transition cursor-pointer"
@@ -343,14 +384,14 @@ export default function Directory() {
         </table>
       </div>
 
-      {/* Paginación */}
+      {/* Paginación y Contador */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 pt-3 border-t border-slate-100">
         <span>Total: <strong>{totalRecords}</strong> usuarios registrados en Neon Cloud</span>
         <div className="flex items-center space-x-2 self-end sm:self-auto">
           <button
             disabled={currentPage <= 1 || loading}
             onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-            className="border border-slate-200 px-3 py-1 rounded bg-slate-50 hover:bg-slate-100 disabled:opacity-40 transition font-medium"
+            className="border border-slate-200 px-3 py-1 rounded bg-slate-50 hover:bg-slate-100 disabled:opacity-40 transition font-medium cursor-pointer"
           >
             Anterior
           </button>
@@ -360,7 +401,7 @@ export default function Directory() {
           <button
             disabled={currentPage >= totalPages || loading}
             onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-            className="border border-slate-200 px-3 py-1 rounded bg-slate-50 hover:bg-slate-100 disabled:opacity-40 transition font-medium"
+            className="border border-slate-200 px-3 py-1 rounded bg-slate-50 hover:bg-slate-100 disabled:opacity-40 transition font-medium cursor-pointer"
           >
             Siguiente
           </button>
@@ -536,7 +577,7 @@ export default function Directory() {
         </div>
       )}
 
-      {/* Modal: Editar Usuario / Modificar Pregunta de Seguridad */}
+      {/* Modal: Editar Usuario */}
       {isEditModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-lg p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -668,7 +709,7 @@ export default function Directory() {
                 />
               </div>
 
-              {/* Selector de las 4 Preguntas y Respuesta */}
+              {/* Selector de Pregunta y Respuesta */}
               <div className="pt-2 border-t border-slate-100 space-y-2">
                 <p className="text-[10px] font-bold text-slate-500 uppercase">Pregunta y Respuesta de Seguridad</p>
                 <div>
