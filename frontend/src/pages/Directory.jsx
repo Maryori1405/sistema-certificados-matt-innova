@@ -1,5 +1,5 @@
 // frontend/src/pages/Directory.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, 
   UserPlus, 
@@ -26,10 +26,8 @@ export default function Directory() {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('todos');
-  const [collaborators, setCollaborators] = useState([]);
-  const [totalRecords, setTotalRecords] = useState(0);
+  const [allUsers, setAllUsers] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
 
   // 12 filas exactas por página
@@ -69,57 +67,84 @@ export default function Directory() {
   const [editMsg, setEditMsg] = useState({ type: '', text: '' });
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Cargar todos los usuarios para filtrado y paginación precisa
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const roleParam = roleFilter !== 'todos' ? `&role=${encodeURIComponent(roleFilter)}` : '';
-      const res = await axiosClient.get(`/users?search=${encodeURIComponent(searchTerm)}${roleParam}&page=${currentPage}&limit=${ITEMS_PER_PAGE}`);
+      // Pedimos limit=100 para traer los 67 registros completos de una sola vez
+      const res = await axiosClient.get('/users?limit=100');
       
       let list = [];
-      let total = 0;
-
       if (Array.isArray(res.data)) {
         list = res.data;
-        total = res.data.length;
       } else if (res.data && Array.isArray(res.data.users)) {
         list = res.data.users;
-        total = res.data.total ?? res.data.users.length;
       }
 
-      // Filtro defensivo en cliente en caso el backend retorne la lista sin filtrar por rol
-      if (roleFilter !== 'todos') {
-        const filteredList = list.filter(u => 
-          (u.tipo_usuario && u.tipo_usuario.toLowerCase() === roleFilter.toLowerCase()) ||
-          (u.rol && u.rol.toLowerCase() === roleFilter.toLowerCase())
-        );
-        // Si el backend no soportaba el query param 'role', ajustamos el listado y el total
-        if (filteredList.length !== list.length) {
-          list = filteredList;
-          total = filteredList.length;
-        }
-      }
-
-      setCollaborators(list);
-      setTotalRecords(total);
-      
-      const calculatedPages = Math.ceil(total / ITEMS_PER_PAGE) || 1;
-      setTotalPages(res.data?.totalPages || calculatedPages);
+      setAllUsers(list);
     } catch (err) {
       console.error('Error cargando colaboradores desde PostgreSQL:', err);
-      setCollaborators([]);
-      setTotalRecords(0);
-      setTotalPages(1);
+      setAllUsers([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    const delayDebounce = setTimeout(() => {
-      fetchUsers();
-    }, 300);
-    return () => clearTimeout(delayDebounce);
-  }, [searchTerm, roleFilter, currentPage]);
+    fetchUsers();
+  }, []);
+
+  // Función normalizadora para detectar el rol sin importar cómo venga de la BD
+  const getUserRole = (user) => {
+    const raw = (user.tipo_usuario || user.tipo || user.rol || '').toLowerCase().trim();
+    if (raw.includes('admin')) return 'Administrador';
+    if (raw.includes('practic')) return 'Practicante';
+    return 'Trabajador';
+  };
+
+  // Filtrado reactivo en tiempo real
+  const filteredUsers = useMemo(() => {
+    return allUsers.filter((u) => {
+      // 1. Filtro por Rol
+      if (roleFilter !== 'todos') {
+        const userRole = getUserRole(u);
+        if (userRole.toLowerCase() !== roleFilter.toLowerCase()) {
+          return false;
+        }
+      }
+
+      // 2. Filtro por Término de Búsqueda (DNI, Nombre, Apellido, Correo)
+      if (searchTerm.trim() !== '') {
+        const term = searchTerm.toLowerCase().trim();
+        const dni = String(u.dni || '').toLowerCase();
+        const nombres = String(u.nombres || '').toLowerCase();
+        const apellidos = String(u.apellidos || '').toLowerCase();
+        const correo = String(u.correo_institucional || u.correo || '').toLowerCase();
+
+        return (
+          dni.includes(term) ||
+          nombres.includes(term) ||
+          apellidos.includes(term) ||
+          correo.includes(term)
+        );
+      }
+
+      return true;
+    });
+  }, [allUsers, roleFilter, searchTerm]);
+
+  // Al cambiar filtros, reiniciar siempre a la página 1
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [roleFilter, searchTerm]);
+
+  // Cálculo de Paginación exacta sobre los usuarios filtrados
+  const totalPages = Math.max(Math.ceil(filteredUsers.length / ITEMS_PER_PAGE), 1);
+  const currentTableData = useMemo(() => {
+    const firstIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+    const lastIndex = firstIndex + ITEMS_PER_PAGE;
+    return filteredUsers.slice(firstIndex, lastIndex);
+  }, [filteredUsers, currentPage]);
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
@@ -185,7 +210,7 @@ export default function Directory() {
       apellidos: user.apellidos || '',
       correo_institucional: user.correo_institucional || user.correo || '',
       password: '',
-      tipo_usuario: user.tipo_usuario || user.rol || 'Practicante',
+      tipo_usuario: getUserRole(user),
       area_asignada: user.area_asignada || 'Ingeniería de Sistemas',
       estado: user.estado || 'Activo',
       pregunta_seguridad: assignedQuestion,
@@ -226,7 +251,7 @@ export default function Directory() {
 
       setEditMsg({ type: 'success', text: '¡Datos y credenciales actualizados exitosamente!' });
 
-      setCollaborators(prev =>
+      setAllUsers(prev =>
         prev.map(item => ((item.id ?? item._id) === editingUserId ? { ...item, ...editForm, dni: cleanDni } : item))
       );
 
@@ -251,8 +276,9 @@ export default function Directory() {
         <div>
           <div className="flex items-center space-x-2.5">
             <h2 className="text-base font-bold text-slate-900">Directorio de Usuarios y Colaboradores</h2>
+            {/* Badge que muestra la cantidad real de registros filtrados */}
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-              {totalRecords}
+              {filteredUsers.length}
             </span>
           </div>
           <p className="text-xs text-slate-500">Gestión de accesos, roles y emisión de certificados digitales</p>
@@ -266,10 +292,7 @@ export default function Directory() {
               type="text"
               placeholder="Buscar por DNI, Nombre o Correo..."
               value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-600 w-56 bg-slate-50/50"
             />
           </div>
@@ -278,10 +301,7 @@ export default function Directory() {
           <div className="relative">
             <select
               value={roleFilter}
-              onChange={(e) => {
-                setRoleFilter(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setRoleFilter(e.target.value)}
               className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-600 cursor-pointer"
             >
               <option value="todos">Todos los Roles</option>
@@ -326,67 +346,72 @@ export default function Directory() {
                   </div>
                 </td>
               </tr>
-            ) : !collaborators || collaborators.length === 0 ? (
+            ) : currentTableData.length === 0 ? (
               <tr>
                 <td colSpan="7" className="py-8 text-center text-slate-400 text-xs">
-                  No se encontraron usuarios registrados.
+                  No se encontraron usuarios con los filtros seleccionados.
                 </td>
               </tr>
             ) : (
-              collaborators.map((item) => (
-                <tr key={item.id ?? item._id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="py-2.5 px-4 font-semibold text-slate-900 font-mono">{item.dni}</td>
-                  <td className="py-2.5 px-4 font-medium text-slate-900">{item.nombres} {item.apellidos}</td>
-                  <td className="py-2.5 px-4 text-slate-500 font-mono text-[11px]">{item.correo_institucional || item.correo}</td>
-                  <td className="py-2.5 px-4">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                      item.tipo_usuario === 'Administrador'
-                        ? 'bg-amber-50 text-amber-800 border-amber-200 font-bold'
-                        : item.tipo_usuario === 'Practicante' 
-                          ? 'bg-blue-50 text-blue-700 border-blue-200' 
-                          : 'bg-purple-50 text-purple-700 border-purple-200'
-                    }`}>
-                      {item.tipo_usuario || item.rol}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-4 text-slate-600 font-medium">{item.area_asignada}</td>
-                  <td className="py-2.5 px-4">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center space-x-1 ${
-                      item.estado === 'Activo'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-rose-50 text-rose-700 border-rose-200'
-                    }`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${item.estado === 'Activo' ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
-                      <span>{item.estado}</span>
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-4 text-right space-x-3">
-                    <button 
-                      onClick={() => handleOpenEdit(item)}
-                      className="text-amber-600 hover:text-amber-800 font-semibold text-xs inline-flex items-center space-x-1 transition cursor-pointer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Editar</span>
-                    </button>
-                    {item.tipo_usuario !== 'Administrador' && (
+              currentTableData.map((item) => {
+                const userRole = getUserRole(item);
+                return (
+                  <tr key={item.id ?? item._id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="py-2.5 px-4 font-semibold text-slate-900 font-mono">{item.dni}</td>
+                    <td className="py-2.5 px-4 font-medium text-slate-900">{item.nombres} {item.apellidos}</td>
+                    <td className="py-2.5 px-4 text-slate-500 font-mono text-[11px]">{item.correo_institucional || item.correo}</td>
+                    <td className="py-2.5 px-4">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                        userRole === 'Administrador'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200 font-bold'
+                          : userRole === 'Practicante' 
+                            ? 'bg-blue-50 text-blue-700 border-blue-200' 
+                            : 'bg-purple-50 text-purple-700 border-purple-200'
+                      }`}>
+                        {userRole}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 text-slate-600 font-medium">{item.area_asignada || 'General'}</td>
+                    <td className="py-2.5 px-4">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center space-x-1 ${
+                        item.estado === 'Activo'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${item.estado === 'Activo' ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
+                        <span>{item.estado || 'Activo'}</span>
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right space-x-3">
                       <button 
-                        onClick={() => navigate('/admin/emitir', { state: { selectedUserId: item.id ?? item._id } })}
-                        className="text-blue-600 hover:text-blue-800 font-semibold text-xs transition cursor-pointer"
+                        onClick={() => handleOpenEdit(item)}
+                        className="text-amber-600 hover:text-amber-800 font-semibold text-xs inline-flex items-center space-x-1 transition cursor-pointer"
                       >
-                        Emitir Cert.
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Editar</span>
                       </button>
-                    )}
-                  </td>
-                </tr>
-              ))
+                      {userRole !== 'Administrador' && (
+                        <button 
+                          onClick={() => navigate('/admin/emitir', { state: { selectedUserId: item.id ?? item._id } })}
+                          className="text-blue-600 hover:text-blue-800 font-semibold text-xs transition cursor-pointer"
+                        >
+                          Emitir Cert.
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
 
-      {/* Paginación y Contador */}
+      {/* Paginación y Contador Exacto */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 pt-3 border-t border-slate-100">
-        <span>Total: <strong>{totalRecords}</strong> usuarios registrados en Neon Cloud</span>
+        <span>
+          Total: <strong>{filteredUsers.length}</strong> usuarios filtrados en Neon Cloud
+        </span>
         <div className="flex items-center space-x-2 self-end sm:self-auto">
           <button
             disabled={currentPage <= 1 || loading}
