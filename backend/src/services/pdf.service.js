@@ -3,6 +3,71 @@ const PDFDocument = require('pdfkit');
 const path = require('path');
 const fs = require('fs');
 
+/**
+ * Helper para dibujar párrafos centrados con negritas parciales sin superposición en PDFKit
+ */
+function drawCenteredRichParagraph(doc, segments, startX, startY, maxWidth, lineHeight) {
+  // Dividir cada segmento en palabras conservando su estilo (bold o regular)
+  const tokens = [];
+  segments.forEach((seg) => {
+    const parts = seg.text.split(/(\s+)/);
+    parts.forEach((part) => {
+      if (part.length > 0) {
+        tokens.push({ text: part, font: seg.font, color: seg.color });
+      }
+    });
+  });
+
+  const lines = [];
+  let currentLine = [];
+  let currentWidth = 0;
+
+  tokens.forEach((token) => {
+    doc.font(token.font);
+    const tokenWidth = doc.widthOfString(token.text);
+
+    // Evitar iniciar una línea con un espacio en blanco
+    if (currentLine.length === 0 && /^\s+$/.test(token.text)) {
+      return;
+    }
+
+    if (currentWidth + tokenWidth > maxWidth && currentLine.length > 0) {
+      // Quitar espacio final de la línea antes de cerrar
+      if (/^\s+$/.test(currentLine[currentLine.length - 1].text)) {
+        const removed = currentLine.pop();
+        currentWidth -= doc.font(removed.font).widthOfString(removed.text);
+      }
+      lines.push({ tokens: currentLine, width: currentWidth });
+      currentLine = [];
+      currentWidth = 0;
+
+      if (/^\s+$/.test(token.text)) return;
+    }
+
+    currentLine.push(token);
+    currentWidth += tokenWidth;
+  });
+
+  if (currentLine.length > 0) {
+    if (/^\s+$/.test(currentLine[currentLine.length - 1].text)) {
+      const removed = currentLine.pop();
+      currentWidth -= doc.font(removed.font).widthOfString(removed.text);
+    }
+    lines.push({ tokens: currentLine, width: currentWidth });
+  }
+
+  // Renderizar cada línea centrada exactamente
+  let y = startY;
+  lines.forEach((line) => {
+    let x = startX + (maxWidth - line.width) / 2;
+    line.tokens.forEach((t) => {
+      doc.font(t.font).fillColor(t.color).text(t.text, x, y, { lineBreak: false });
+      x += doc.widthOfString(t.text);
+    });
+    y += lineHeight;
+  });
+}
+
 const generateCertificatePdfBuffer = (data, qrDataUrl) => {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
@@ -36,7 +101,10 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     if (fs.existsSync(scriptFontPath)) {
       doc.registerFont('GreatVibes', scriptFontPath);
       fontScript = 'GreatVibes';
+    } else {
+      console.warn('⚠️ No se encontró la fuente caligráfica en:', scriptFontPath);
     }
+
     if (fs.existsSync(titleFontPath)) {
       doc.registerFont('CinzelBold', titleFontPath);
       fontTitle = 'CinzelBold';
@@ -50,10 +118,8 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       fontSansB = 'JakartaBold';
     }
 
-    // Ruta del logo institucional
     const logoPath = path.join(__dirname, '../assets/logo.png');
 
-    // Factores de escala (viewBox 1000 x 707 a A4 Landscape)
     const sx = w / 1000;
     const sy = h / 707;
     const px = (x) => x * sx;
@@ -65,20 +131,13 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       String(data.plantilla_modelo).toLowerCase().includes('tech');
 
     // =========================================================================
-    // MARCOS VECTORIALES EXACTOS
+    // MARCOS VECTORIALES
     // =========================================================================
     if (esOpcion2) {
-      // OPCIÓN 2: GEOMÉTRICA TECH
       doc.save();
-
-      doc.lineWidth(1)
-         .strokeColor('#008DDA')
-         .opacity(0.35)
-         .rect(px(20), py(20), px(960), py(667))
-         .stroke();
+      doc.lineWidth(1).strokeColor('#008DDA').opacity(0.35).rect(px(20), py(20), px(960), py(667)).stroke();
       doc.opacity(1);
 
-      // Esquinas
       doc.fillColor('#0B192C').polygon([px(0), py(0)], [px(150), py(0)], [px(0), py(150)]).fill();
       doc.fillColor('#008DDA').polygon([px(0), py(150)], [px(150), py(0)], [px(170), py(0)], [px(0), py(170)]).fill();
 
@@ -91,7 +150,6 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       doc.fillColor('#0B192C').polygon([px(1000), py(707)], [px(1000), py(557)], [px(850), py(707)]).fill();
       doc.fillColor('#008DDA').polygon([px(1000), py(557)], [px(850), py(707)], [px(830), py(707)], [px(1000), py(537)]).fill();
 
-      // Barras verticales izquierdas
       doc.save();
       doc.fillColor('#008DDA').opacity(0.4);
       doc.roundedRect(px(45), py(320), px(3), py(45), 1.5).fill();
@@ -99,7 +157,6 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       doc.roundedRect(px(59), py(335), px(3), py(30), 1.5).fill();
       doc.restore();
 
-      // Red de nodos inferior izquierda
       doc.save();
       doc.strokeColor('#008DDA').lineWidth(1.2).opacity(0.45);
       doc.moveTo(px(55), py(550)).lineTo(px(115), py(520)).stroke();
@@ -116,16 +173,13 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
 
       doc.restore();
     } else {
-      // OPCIÓN 1: FORMAL ELITE MONUMENTAL
       doc.save();
-
       doc.lineWidth(5.5).strokeColor('#0A1931').rect(px(15), py(15), px(970), py(677)).stroke();
       doc.lineWidth(2.5).strokeColor('#FFFFFF').rect(px(22), py(22), px(956), py(663)).stroke();
       doc.lineWidth(2).strokeColor('#0284C7').rect(px(27), py(27), px(946), py(653)).stroke();
       doc.lineWidth(0.8).strokeColor('#0A1931').opacity(0.25).rect(px(33), py(33), px(934), py(641)).stroke();
       doc.opacity(1);
 
-      // Esquinas Biseladas Sólidas
       doc.fillColor('#0A1931');
       doc.polygon([px(15), py(75)], [px(75), py(15)], [px(45), py(15)], [px(15), py(45)]).fill();
       doc.polygon([px(985), py(75)], [px(925), py(15)], [px(955), py(15)], [px(985), py(45)]).fill();
@@ -138,7 +192,6 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       doc.polygon([px(15), py(615)], [px(92), py(692)], [px(82), py(692)], [px(15), py(625)]).fill();
       doc.polygon([px(985), py(615)], [px(908), py(692)], [px(918), py(692)], [px(985), py(625)]).fill();
 
-      // Circuitos en esquinas
       doc.strokeColor('#0284C7').lineWidth(1.5).lineCap('round');
       doc.moveTo(px(15), py(115)).lineTo(px(35), py(115)).lineTo(px(48), py(102)).lineTo(px(48), py(80)).stroke();
       doc.circle(px(48), py(80), 2).fillColor('#0284C7').fill();
@@ -160,7 +213,6 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       doc.moveTo(px(885), py(692)).lineTo(px(885), py(672)).lineTo(px(898), py(659)).lineTo(px(920), py(659)).stroke();
       doc.circle(px(920), py(659), 2).fillColor('#0284C7').fill();
 
-      // Pistas laterales punteadas
       doc.save();
       doc.strokeColor('#0284C7').lineWidth(1.2).lineCap('round');
       doc.moveTo(px(10), py(300)).lineTo(px(10), py(405)).dash(5, { space: 3 }).stroke();
@@ -194,7 +246,7 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     }
 
     // =========================================================================
-    // 2. TEXTO DEL RECONOCIMIENTO (TIPOGRAFÍA Y NEGRITAS IDÉNTICAS AL PREVIEW)
+    // 2. TEXTO DEL RECONOCIMIENTO
     // =========================================================================
     doc.fontSize(9.5).fillColor('#475569').font(fontSansB)
        .text('OTORGA EL PRESENTE', 0, 145, { align: 'center', characterSpacing: 2.8 });
@@ -205,63 +257,52 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     doc.fontSize(10.5).fillColor('#64748B').font('Times-Italic')
        .text('A favor de:', 0, 198, { align: 'center' });
 
-    // Nombre del titular en fuente caligráfica Great Vibes
+    // Titular
     const nombreTitular = data.nombreCompleto || data.titular || '';
-    const scriptSize = nombreTitular.length > 32 ? 36 : 42;
+    const scriptSize = fontScript === 'GreatVibes'
+      ? (nombreTitular.length > 32 ? 38 : 44)
+      : (nombreTitular.length > 32 ? 28 : 32);
+
     doc.fontSize(scriptSize).fillColor('#0A1931').font(fontScript)
        .text(nombreTitular, 40, 212, { width: w - 80, align: 'center' });
 
     // DNI Enmascarado perfectamente centrado
     const dniTexto = data.dniEnmascarado || data.dni || '---';
-    doc.fontSize(9.5).fillColor('#475569').font(fontSans);
+    doc.fontSize(9.5);
     const labelDni = 'Identificado con DNI N° ';
-    const totalDniW = doc.widthOfString(labelDni) + doc.font('Courier-Bold').widthOfString(dniTexto);
-    const startDniX = (w - totalDniW) / 2;
+    const labelW = doc.font(fontSans).widthOfString(labelDni);
+    const dniW = doc.font('Courier-Bold').widthOfString(dniTexto);
+    const startDniX = (w - (labelW + dniW)) / 2;
 
-    doc.font(fontSans).fillColor('#475569')
-       .text(labelDni, startDniX, 262, { continued: true })
-       .font('Courier-Bold').fillColor('#0A1931')
-       .text(dniTexto);
+    doc.font(fontSans).fillColor('#475569').text(labelDni, startDniX, 262, { lineBreak: false });
+    doc.font('Courier-Bold').fillColor('#0A1931').text(dniTexto, startDniX + labelW, 262, { lineBreak: false });
 
-    // Cuerpo del texto con negritas selectivas
+    // Cuerpo del texto SIN superposiciones
     const modalidad = data.modalidad || 'Prácticas Preprofesionales';
     const area = data.area_asignada || data.area || 'Ingeniería de Sistemas';
-    const detalleRaw = (data.desempeno_detalle || '').trim();
-    const detalle = detalleRaw
-      ? `${detalleRaw} `
-      : 'demostrando alto compromiso ético y profesional en los proyectos asignados. ';
+    let detalle = (data.desempeno_detalle || '').trim();
+
+    // Limpiar si viene con el prefijo "en el área de X,"
+    detalle = detalle.replace(/^en el área de [^,]+,\s*/i, '');
+    if (!detalle) {
+      detalle = 'demostrando alto compromiso ético y profesional en los proyectos asignados.';
+    }
     const horas = `${data.total_horas || 480} horas cronológicas`;
 
-    // Evitar duplicar "en el área de X" si desempeno_detalle ya viene concatenado desde el frontend
-    const tieneAreaEnDetalle = detalle.toLowerCase().startsWith('en el área de');
+    doc.fontSize(10.5);
+    const segments = [
+      { text: 'Por haber culminado satisfactoriamente su periodo de ', font: fontSans, color: '#334155' },
+      { text: modalidad, font: fontSansB, color: '#0F172A' },
+      { text: ' en el área de ', font: fontSans, color: '#334155' },
+      { text: area, font: fontSansB, color: '#0F172A' },
+      { text: `, ${detalle} Totalizando un récord convalidado de `, font: fontSans, color: '#334155' },
+      { text: `${horas}.`, font: fontSansB, color: '#0F172A' },
+    ];
 
-    doc.fontSize(10.5).fillColor('#334155').font(fontSans)
-       .text('Por haber culminado satisfactoriamente su periodo de ', 125, 290, {
-         width: w - 250,
-         align: 'center',
-         lineGap: 4.5,
-         continued: true,
-       })
-       .font(fontSansB).fillColor('#0F172A')
-       .text(modalidad, { continued: true });
-
-    if (tieneAreaEnDetalle) {
-      doc.font(fontSans).fillColor('#334155')
-         .text(`, ${detalle}Totalizando un récord convalidado de `, { continued: true });
-    } else {
-      doc.font(fontSans).fillColor('#334155')
-         .text(' en el área de ', { continued: true })
-         .font(fontSansB).fillColor('#0F172A')
-         .text(area, { continued: true })
-         .font(fontSans).fillColor('#334155')
-         .text(`, ${detalle}Totalizando un récord convalidado de `, { continued: true });
-    }
-
-    doc.font(fontSansB).fillColor('#0F172A')
-       .text(`${horas}.`, { continued: false });
+    drawCenteredRichParagraph(doc, segments, 125, 290, w - 250, 16);
 
     // =========================================================================
-    // 3. PIE DE PÁGINA (CON MARGEN SEGURO PARA NO CHOCAR CON LAS ESQUINAS)
+    // 3. PIE DE PÁGINA
     // =========================================================================
     const baseY = h - 142;
     const leftMarginX = esOpcion2 ? 125 : 85;
@@ -298,9 +339,25 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       doc.fontSize(6).fillColor('#94A3B8').font(fontSans)
          .text('Escanee para verificar', qrX - 10, baseY + 83, { width: 88, align: 'center' });
 
-      doc.roundedRect(qrX - 28, baseY + 94, 124, 15, 7.5).fillColor('#0284C7').fill();
-      doc.fontSize(6.5).fillColor('#FFFFFF').font(fontSansB)
-         .text('✓ VÁLIDO & FIRMADO DIGITALMENTE', qrX - 28, baseY + 98, { width: 124, align: 'center' });
+      // Píldora celeste con ícono check vectorial
+      const pillX = qrX - 28;
+      const pillY = baseY + 94;
+      const pillW = 124;
+      const pillH = 15;
+
+      doc.roundedRect(pillX, pillY, pillW, pillH, 7.5).fillColor('#0284C7').fill();
+
+      // Dibujar check blanco vectorial
+      doc.save();
+      doc.strokeColor('#FFFFFF').lineWidth(1.2).lineCap('round').lineJoin('round');
+      doc.moveTo(pillX + 9, pillY + 7.5)
+         .lineTo(pillX + 11.5, pillY + 10)
+         .lineTo(pillX + 15.5, pillY + 5.5)
+         .stroke();
+      doc.restore();
+
+      doc.fontSize(6.3).fillColor('#FFFFFF').font(fontSansB)
+         .text('VÁLIDO & FIRMADO DIGITALMENTE', pillX + 16, pillY + 4.2, { width: pillW - 20, align: 'center' });
     }
 
     doc.end();
