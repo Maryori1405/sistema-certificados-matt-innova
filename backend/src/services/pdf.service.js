@@ -3,11 +3,7 @@ const PDFDocument = require('pdfkit');
 const path = require('path');
 const fs = require('fs');
 
-/**
- * Helper para dibujar párrafos centrados con negritas parciales sin superposición en PDFKit
- */
 function drawCenteredRichParagraph(doc, segments, startX, startY, maxWidth, lineHeight) {
-  // Dividir cada segmento en palabras conservando su estilo (bold o regular)
   const tokens = [];
   segments.forEach((seg) => {
     const parts = seg.text.split(/(\s+)/);
@@ -26,13 +22,9 @@ function drawCenteredRichParagraph(doc, segments, startX, startY, maxWidth, line
     doc.font(token.font);
     const tokenWidth = doc.widthOfString(token.text);
 
-    // Evitar iniciar una línea con un espacio en blanco
-    if (currentLine.length === 0 && /^\s+$/.test(token.text)) {
-      return;
-    }
+    if (currentLine.length === 0 && /^\s+$/.test(token.text)) return;
 
     if (currentWidth + tokenWidth > maxWidth && currentLine.length > 0) {
-      // Quitar espacio final de la línea antes de cerrar
       if (/^\s+$/.test(currentLine[currentLine.length - 1].text)) {
         const removed = currentLine.pop();
         currentWidth -= doc.font(removed.font).widthOfString(removed.text);
@@ -56,7 +48,6 @@ function drawCenteredRichParagraph(doc, segments, startX, startY, maxWidth, line
     lines.push({ tokens: currentLine, width: currentWidth });
   }
 
-  // Renderizar cada línea centrada exactamente
   let y = startY;
   lines.forEach((line) => {
     let x = startX + (maxWidth - line.width) / 2;
@@ -85,7 +76,7 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     const h = doc.page.height;  // 595.28 pt
 
     // =========================================================================
-    // 0. REGISTRO DE TIPOGRAFÍAS PERSONALIZADAS (.TTF)
+    // 0. REGISTRO DE TIPOGRAFÍAS (.TTF ESTÁTICAS)
     // =========================================================================
     const fontsDir = path.join(__dirname, '../assets/fonts');
     const scriptFontPath = path.join(fontsDir, 'GreatVibes-Regular.ttf');
@@ -93,18 +84,15 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     const sansRegPath    = path.join(fontsDir, 'PlusJakartaSans-Regular.ttf');
     const sansBoldPath   = path.join(fontsDir, 'PlusJakartaSans-Bold.ttf');
 
-    let fontScript  = 'Times-BoldItalic';
-    let fontTitle   = 'Times-Bold';
-    let fontSans    = 'Helvetica';
-    let fontSansB   = 'Helvetica-Bold';
+    let fontScript = 'Times-BoldItalic';
+    let fontTitle  = 'Times-Bold';
+    let fontSans   = 'Helvetica';
+    let fontSansB  = 'Helvetica-Bold';
 
     if (fs.existsSync(scriptFontPath)) {
       doc.registerFont('GreatVibes', scriptFontPath);
       fontScript = 'GreatVibes';
-    } else {
-      console.warn('⚠️ No se encontró la fuente caligráfica en:', scriptFontPath);
     }
-
     if (fs.existsSync(titleFontPath)) {
       doc.registerFont('CinzelBold', titleFontPath);
       fontTitle = 'CinzelBold';
@@ -235,7 +223,7 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     const logoW = 210;
     const logoH = 75;
     const logoX = (w - logoW) / 2;
-    const logoY = 46;
+    const logoY = 48;
 
     if (fs.existsSync(logoPath)) {
       doc.image(logoPath, logoX, logoY, {
@@ -249,47 +237,45 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     // 2. TEXTO DEL RECONOCIMIENTO
     // =========================================================================
     doc.fontSize(9.5).fillColor('#475569').font(fontSansB)
-       .text('OTORGA EL PRESENTE', 0, 145, { align: 'center', characterSpacing: 2.8 });
+       .text('OTORGA EL PRESENTE', 0, 146, { align: 'center', characterSpacing: 2.8 });
 
-    doc.fontSize(23).fillColor('#0A1931').font(fontTitle)
-       .text('CERTIFICADO DE RECONOCIMIENTO', 0, 165, { align: 'center', characterSpacing: 1.2 });
+    doc.fontSize(22).fillColor('#0A1931').font(fontTitle)
+       .text('CERTIFICADO DE RECONOCIMIENTO', 0, 166, { align: 'center', characterSpacing: 1.0 });
 
     doc.fontSize(10.5).fillColor('#64748B').font('Times-Italic')
        .text('A favor de:', 0, 198, { align: 'center' });
 
-    // Titular
+    // Titular (tamaño idéntico al preview)
     const nombreTitular = data.nombreCompleto || data.titular || '';
     const scriptSize = fontScript === 'GreatVibes'
-      ? (nombreTitular.length > 32 ? 38 : 44)
-      : (nombreTitular.length > 32 ? 28 : 32);
+      ? (nombreTitular.length > 34 ? 32 : 36)
+      : (nombreTitular.length > 34 ? 26 : 30);
 
     doc.fontSize(scriptSize).fillColor('#0A1931').font(fontScript)
-       .text(nombreTitular, 40, 212, { width: w - 80, align: 'center' });
+       .text(nombreTitular, 40, 214, { width: w - 80, align: 'center' });
 
-    // DNI Enmascarado perfectamente centrado
+    // DNI Enmascarado perfectamente alineado en la misma línea base
     const dniTexto = data.dniEnmascarado || data.dni || '---';
     doc.fontSize(9.5);
     const labelDni = 'Identificado con DNI N° ';
     const labelW = doc.font(fontSans).widthOfString(labelDni);
-    const dniW = doc.font('Courier-Bold').widthOfString(dniTexto);
+    const dniW = doc.font(fontSansB).widthOfString(dniTexto);
     const startDniX = (w - (labelW + dniW)) / 2;
 
-    doc.font(fontSans).fillColor('#475569').text(labelDni, startDniX, 262, { lineBreak: false });
-    doc.font('Courier-Bold').fillColor('#0A1931').text(dniTexto, startDniX + labelW, 262, { lineBreak: false });
+    doc.font(fontSans).fillColor('#475569').text(labelDni, startDniX, 258, { lineBreak: false });
+    doc.font(fontSansB).fillColor('#0A1931').text(dniTexto, startDniX + labelW, 258, { lineBreak: false });
 
-    // Cuerpo del texto SIN superposiciones
+    // Cuerpo del texto
     const modalidad = data.modalidad || 'Prácticas Preprofesionales';
     const area = data.area_asignada || data.area || 'Ingeniería de Sistemas';
     let detalle = (data.desempeno_detalle || '').trim();
-
-    // Limpiar si viene con el prefijo "en el área de X,"
     detalle = detalle.replace(/^en el área de [^,]+,\s*/i, '');
     if (!detalle) {
       detalle = 'demostrando alto compromiso ético y profesional en los proyectos asignados.';
     }
     const horas = `${data.total_horas || 480} horas cronológicas`;
 
-    doc.fontSize(10.5);
+    doc.fontSize(10.2);
     const segments = [
       { text: 'Por haber culminado satisfactoriamente su periodo de ', font: fontSans, color: '#334155' },
       { text: modalidad, font: fontSansB, color: '#0F172A' },
@@ -299,7 +285,7 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       { text: `${horas}.`, font: fontSansB, color: '#0F172A' },
     ];
 
-    drawCenteredRichParagraph(doc, segments, 125, 290, w - 250, 16);
+    drawCenteredRichParagraph(doc, segments, 145, 286, w - 290, 15.5);
 
     // =========================================================================
     // 3. PIE DE PÁGINA
@@ -339,25 +325,25 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       doc.fontSize(6).fillColor('#94A3B8').font(fontSans)
          .text('Escanee para verificar', qrX - 10, baseY + 83, { width: 88, align: 'center' });
 
-      // Píldora celeste con ícono check vectorial
-      const pillX = qrX - 28;
-      const pillY = baseY + 94;
-      const pillW = 124;
+      // Píldora celeste en una sola línea exacta
+      const pillW = 136;
       const pillH = 15;
+      const pillX = qrX + 34 - (pillW / 2);
+      const pillY = baseY + 94;
 
       doc.roundedRect(pillX, pillY, pillW, pillH, 7.5).fillColor('#0284C7').fill();
 
-      // Dibujar check blanco vectorial
+      // Check blanco vectorial
       doc.save();
       doc.strokeColor('#FFFFFF').lineWidth(1.2).lineCap('round').lineJoin('round');
-      doc.moveTo(pillX + 9, pillY + 7.5)
-         .lineTo(pillX + 11.5, pillY + 10)
-         .lineTo(pillX + 15.5, pillY + 5.5)
+      doc.moveTo(pillX + 8, pillY + 7.5)
+         .lineTo(pillX + 10.5, pillY + 10)
+         .lineTo(pillX + 14.5, pillY + 5.5)
          .stroke();
       doc.restore();
 
-      doc.fontSize(6.3).fillColor('#FFFFFF').font(fontSansB)
-         .text('VÁLIDO & FIRMADO DIGITALMENTE', pillX + 16, pillY + 4.2, { width: pillW - 20, align: 'center' });
+      doc.fontSize(6.2).fillColor('#FFFFFF').font(fontSansB)
+         .text('VÁLIDO & FIRMADO DIGITALMENTE', pillX + 18, pillY + 4.2, { lineBreak: false });
     }
 
     doc.end();
