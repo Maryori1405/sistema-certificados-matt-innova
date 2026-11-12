@@ -19,6 +19,37 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     const w = doc.page.width;   // 841.89 pt
     const h = doc.page.height;  // 595.28 pt
 
+    // =========================================================================
+    // 0. REGISTRO DE TIPOGRAFÍAS PERSONALIZADAS (.TTF)
+    // =========================================================================
+    const fontsDir = path.join(__dirname, '../assets/fonts');
+    const scriptFontPath = path.join(fontsDir, 'GreatVibes-Regular.ttf');
+    const titleFontPath  = path.join(fontsDir, 'Cinzel-Bold.ttf');
+    const sansRegPath    = path.join(fontsDir, 'PlusJakartaSans-Regular.ttf');
+    const sansBoldPath   = path.join(fontsDir, 'PlusJakartaSans-Bold.ttf');
+
+    let fontScript  = 'Times-BoldItalic';
+    let fontTitle   = 'Times-Bold';
+    let fontSans    = 'Helvetica';
+    let fontSansB   = 'Helvetica-Bold';
+
+    if (fs.existsSync(scriptFontPath)) {
+      doc.registerFont('GreatVibes', scriptFontPath);
+      fontScript = 'GreatVibes';
+    }
+    if (fs.existsSync(titleFontPath)) {
+      doc.registerFont('CinzelBold', titleFontPath);
+      fontTitle = 'CinzelBold';
+    }
+    if (fs.existsSync(sansRegPath)) {
+      doc.registerFont('JakartaReg', sansRegPath);
+      fontSans = 'JakartaReg';
+    }
+    if (fs.existsSync(sansBoldPath)) {
+      doc.registerFont('JakartaBold', sansBoldPath);
+      fontSansB = 'JakartaBold';
+    }
+
     // Ruta del logo institucional
     const logoPath = path.join(__dirname, '../assets/logo.png');
 
@@ -28,20 +59,18 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     const px = (x) => x * sx;
     const py = (y) => y * sy;
 
-    const esOpcion2 = String(data.plantilla_modelo).includes('2') || 
-                      String(data.plantilla_modelo).toLowerCase().includes('geom') ||
-                      String(data.plantilla_modelo).toLowerCase().includes('tech');
+    const esOpcion2 =
+      String(data.plantilla_modelo).includes('2') ||
+      String(data.plantilla_modelo).toLowerCase().includes('geom') ||
+      String(data.plantilla_modelo).toLowerCase().includes('tech');
 
     // =========================================================================
     // MARCOS VECTORIALES EXACTOS
     // =========================================================================
     if (esOpcion2) {
-      // -----------------------------------------------------------------------
-      // OPCIÓN 2: GEOMÉTRICA TECH (IMAGEN 2)
-      // -----------------------------------------------------------------------
+      // OPCIÓN 2: GEOMÉTRICA TECH
       doc.save();
 
-      // Marco fino
       doc.lineWidth(1)
          .strokeColor('#008DDA')
          .opacity(0.35)
@@ -49,19 +78,16 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
          .stroke();
       doc.opacity(1);
 
-      // Esquina Superior Izquierda
+      // Esquinas
       doc.fillColor('#0B192C').polygon([px(0), py(0)], [px(150), py(0)], [px(0), py(150)]).fill();
       doc.fillColor('#008DDA').polygon([px(0), py(150)], [px(150), py(0)], [px(170), py(0)], [px(0), py(170)]).fill();
 
-      // Esquina Superior Derecha
       doc.fillColor('#0B192C').polygon([px(1000), py(0)], [px(850), py(0)], [px(1000), py(150)]).fill();
       doc.fillColor('#008DDA').polygon([px(1000), py(150)], [px(850), py(0)], [px(830), py(0)], [px(1000), py(170)]).fill();
 
-      // Esquina Inferior Izquierda
       doc.fillColor('#0B192C').polygon([px(0), py(707)], [px(0), py(557)], [px(150), py(707)]).fill();
       doc.fillColor('#008DDA').polygon([px(0), py(557)], [px(150), py(707)], [px(170), py(707)], [px(0), py(537)]).fill();
 
-      // Esquina Inferior Derecha
       doc.fillColor('#0B192C').polygon([px(1000), py(707)], [px(1000), py(557)], [px(850), py(707)]).fill();
       doc.fillColor('#008DDA').polygon([px(1000), py(557)], [px(850), py(707)], [px(830), py(707)], [px(1000), py(537)]).fill();
 
@@ -89,14 +115,10 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       doc.restore();
 
       doc.restore();
-
     } else {
-      // -----------------------------------------------------------------------
-      // OPCIÓN 1: FORMAL ELITE MONUMENTAL (IMAGEN 1)
-      // -----------------------------------------------------------------------
+      // OPCIÓN 1: FORMAL ELITE MONUMENTAL
       doc.save();
 
-      // Marcos Perimetrales
       doc.lineWidth(5.5).strokeColor('#0A1931').rect(px(15), py(15), px(970), py(677)).stroke();
       doc.lineWidth(2.5).strokeColor('#FFFFFF').rect(px(22), py(22), px(956), py(663)).stroke();
       doc.lineWidth(2).strokeColor('#0284C7').rect(px(27), py(27), px(946), py(653)).stroke();
@@ -161,7 +183,7 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     const logoW = 210;
     const logoH = 75;
     const logoX = (w - logoW) / 2;
-    const logoY = 48;
+    const logoY = 46;
 
     if (fs.existsSync(logoPath)) {
       doc.image(logoPath, logoX, logoY, {
@@ -172,64 +194,100 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     }
 
     // =========================================================================
-    // 2. TEXTO DEL RECONOCIMIENTO
+    // 2. TEXTO DEL RECONOCIMIENTO (TIPOGRAFÍA Y NEGRITAS IDÉNTICAS AL PREVIEW)
     // =========================================================================
-    doc.fontSize(9.5).fillColor('#475569').font('Helvetica-Bold')
-       .text('OTORGA EL PRESENTE', 0, 148, { align: 'center', characterSpacing: 2.8 });
+    doc.fontSize(9.5).fillColor('#475569').font(fontSansB)
+       .text('OTORGA EL PRESENTE', 0, 145, { align: 'center', characterSpacing: 2.8 });
 
-    doc.fontSize(23).fillColor('#0A1931').font('Times-Bold')
-       .text('CERTIFICADO DE RECONOCIMIENTO', 0, 168, { align: 'center', characterSpacing: 1.2 });
+    doc.fontSize(23).fillColor('#0A1931').font(fontTitle)
+       .text('CERTIFICADO DE RECONOCIMIENTO', 0, 165, { align: 'center', characterSpacing: 1.2 });
 
-    doc.fontSize(10).fillColor('#64748B').font('Times-Italic')
-       .text('A favor de:', 0, 202, { align: 'center' });
+    doc.fontSize(10.5).fillColor('#64748B').font('Times-Italic')
+       .text('A favor de:', 0, 198, { align: 'center' });
 
-    // Titular
-    doc.fontSize(30).fillColor('#0A1931').font('Times-BoldItalic')
-       .text(data.nombreCompleto || data.titular, 0, 222, { align: 'center' });
+    // Nombre del titular en fuente caligráfica Great Vibes
+    const nombreTitular = data.nombreCompleto || data.titular || '';
+    const scriptSize = nombreTitular.length > 32 ? 36 : 42;
+    doc.fontSize(scriptSize).fillColor('#0A1931').font(fontScript)
+       .text(nombreTitular, 40, 212, { width: w - 80, align: 'center' });
 
-    // DNI Enmascarado
-    doc.fontSize(9).fillColor('#475569').font('Helvetica')
-       .text('Identificado con DNI N° ', (w / 2) - 80, 260, { continued: true })
+    // DNI Enmascarado perfectamente centrado
+    const dniTexto = data.dniEnmascarado || data.dni || '---';
+    doc.fontSize(9.5).fillColor('#475569').font(fontSans);
+    const labelDni = 'Identificado con DNI N° ';
+    const totalDniW = doc.widthOfString(labelDni) + doc.font('Courier-Bold').widthOfString(dniTexto);
+    const startDniX = (w - totalDniW) / 2;
+
+    doc.font(fontSans).fillColor('#475569')
+       .text(labelDni, startDniX, 262, { continued: true })
        .font('Courier-Bold').fillColor('#0A1931')
-       .text(data.dniEnmascarado || data.dni || '---');
+       .text(dniTexto);
 
-    // Cuerpo
+    // Cuerpo del texto con negritas selectivas
     const modalidad = data.modalidad || 'Prácticas Preprofesionales';
     const area = data.area_asignada || data.area || 'Ingeniería de Sistemas';
-    const detalle = data.desempeno_detalle ? `${data.desempeno_detalle} ` : 'demostrando alto compromiso ético y profesional en los proyectos asignados. ';
-    const horas = data.total_horas || 480;
+    const detalleRaw = (data.desempeno_detalle || '').trim();
+    const detalle = detalleRaw
+      ? `${detalleRaw} `
+      : 'demostrando alto compromiso ético y profesional en los proyectos asignados. ';
+    const horas = `${data.total_horas || 480} horas cronológicas`;
 
-    const textoCuerpo = `Por haber culminado satisfactoriamente su periodo de ${modalidad} en el área de ${area}, ${detalle}Totalizando un récord convalidado de ${horas} horas cronológicas.`;
+    // Evitar duplicar "en el área de X" si desempeno_detalle ya viene concatenado desde el frontend
+    const tieneAreaEnDetalle = detalle.toLowerCase().startsWith('en el área de');
 
-    doc.fontSize(10.5).fillColor('#334155').font('Helvetica')
-       .text(textoCuerpo, 110, 290, {
+    doc.fontSize(10.5).fillColor('#334155').font(fontSans)
+       .text('Por haber culminado satisfactoriamente su periodo de ', 125, 290, {
+         width: w - 250,
          align: 'center',
-         width: w - 220,
-         lineGap: 4.8,
-       });
+         lineGap: 4.5,
+         continued: true,
+       })
+       .font(fontSansB).fillColor('#0F172A')
+       .text(modalidad, { continued: true });
+
+    if (tieneAreaEnDetalle) {
+      doc.font(fontSans).fillColor('#334155')
+         .text(`, ${detalle}Totalizando un récord convalidado de `, { continued: true });
+    } else {
+      doc.font(fontSans).fillColor('#334155')
+         .text(' en el área de ', { continued: true })
+         .font(fontSansB).fillColor('#0F172A')
+         .text(area, { continued: true })
+         .font(fontSans).fillColor('#334155')
+         .text(`, ${detalle}Totalizando un récord convalidado de `, { continued: true });
+    }
+
+    doc.font(fontSansB).fillColor('#0F172A')
+       .text(`${horas}.`, { continued: false });
 
     // =========================================================================
-    // 3. PIE DE PÁGINA (FIRMA Y QR TECH)
+    // 3. PIE DE PÁGINA (CON MARGEN SEGURO PARA NO CHOCAR CON LAS ESQUINAS)
     // =========================================================================
-    const baseY = h - 138;
+    const baseY = h - 142;
+    const leftMarginX = esOpcion2 ? 125 : 85;
+    const qrX = esOpcion2 ? w - 205 : w - 170;
 
     // Firma a la izquierda
     doc.save();
-    doc.moveTo(85, baseY + 45).lineTo(260, baseY + 45).strokeColor('#94A3B8').lineWidth(1).dash(4, { space: 3 }).stroke();
+    doc.moveTo(leftMarginX, baseY + 45)
+       .lineTo(leftMarginX + 175, baseY + 45)
+       .strokeColor('#94A3B8')
+       .lineWidth(1)
+       .dash(4, { space: 3 })
+       .stroke();
     doc.restore();
 
-    doc.fontSize(9.5).fillColor('#0A1931').font('Helvetica-Bold')
-       .text('Ing. Representante Legal', 85, baseY + 50, { width: 175, align: 'center' });
-    doc.fontSize(8.5).fillColor('#64748B').font('Helvetica')
-       .text('Matt Innova Solution E.I.R.L.', 85, baseY + 63, { width: 175, align: 'center' });
+    doc.fontSize(9.5).fillColor('#0A1931').font(fontSansB)
+       .text('Ing. Representante Legal', leftMarginX, baseY + 50, { width: 175, align: 'center' });
+    doc.fontSize(8.5).fillColor('#64748B').font(fontSans)
+       .text('Matt Innova Solution E.I.R.L.', leftMarginX, baseY + 63, { width: 175, align: 'center' });
     doc.fontSize(7.5).fillColor('#94A3B8').font('Courier')
-       .text(`Fecha de Emisión: ${data.fecha_emision}`, 85, baseY + 82, { width: 175, align: 'left' });
+       .text(`Fecha de Emisión: ${data.fecha_emision}`, leftMarginX, baseY + 82, { width: 175, align: 'left' });
 
     // QR y Badge a la derecha
     if (qrDataUrl) {
       const qrBase64 = qrDataUrl.replace(/^data:image\/png;base64,/, '');
       const qrBuffer = Buffer.from(qrBase64, 'base64');
-      const qrX = w - 170;
 
       doc.roundedRect(qrX - 3, baseY - 5, 74, 74, 3).fillColor('#FFFFFF').fill();
       doc.roundedRect(qrX - 3, baseY - 5, 74, 74, 3).strokeColor('#CBD5E1').lineWidth(0.8).stroke();
@@ -237,12 +295,12 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
 
       doc.fontSize(7.5).fillColor('#334155').font('Courier-Bold')
          .text(data.codigo_oficial || 'CERT-2026-LIVE', qrX - 10, baseY + 73, { width: 88, align: 'center' });
-      doc.fontSize(6).fillColor('#94A3B8').font('Helvetica')
+      doc.fontSize(6).fillColor('#94A3B8').font(fontSans)
          .text('Escanee para verificar', qrX - 10, baseY + 83, { width: 88, align: 'center' });
 
-      doc.roundedRect(qrX - 25, baseY + 94, 118, 14, 7).fillColor('#0284C7').fill();
-      doc.fontSize(6.5).fillColor('#FFFFFF').font('Helvetica-Bold')
-         .text('✓ VÁLIDO & FIRMADO DIGITALMENTE', qrX - 25, baseY + 98, { width: 118, align: 'center' });
+      doc.roundedRect(qrX - 28, baseY + 94, 124, 15, 7.5).fillColor('#0284C7').fill();
+      doc.fontSize(6.5).fillColor('#FFFFFF').font(fontSansB)
+         .text('✓ VÁLIDO & FIRMADO DIGITALMENTE', qrX - 28, baseY + 98, { width: 124, align: 'center' });
     }
 
     doc.end();
