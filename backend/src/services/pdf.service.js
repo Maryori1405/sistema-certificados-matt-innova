@@ -220,10 +220,10 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     // =========================================================================
     // 1. CABECERA: LOGO CENTRADO
     // =========================================================================
-    const logoW = 210;
-    const logoH = 75;
+    const logoW = 240;
+    const logoH = 86;
     const logoX = (w - logoW) / 2;
-    const logoY = 48;
+    const logoY = 40;
 
     if (fs.existsSync(logoPath)) {
       doc.image(logoPath, logoX, logoY, {
@@ -234,38 +234,38 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     }
 
     // =========================================================================
-    // 2. TEXTO DEL RECONOCIMIENTO
+    // 2. TEXTO DEL RECONOCIMIENTO (centrado verticalmente)
+    //    Si quieres subir o bajar todo el bloque, cambia solo "y0".
     // =========================================================================
-    doc.fontSize(9.5).fillColor('#475569').font(fontSansB)
-       .text('OTORGA EL PRESENTE', 0, 146, { align: 'center', characterSpacing: 2.8 });
+    const y0 = 170;
 
-    doc.fontSize(22).fillColor('#0A1931').font(fontTitle)
-       .text('CERTIFICADO DE RECONOCIMIENTO', 0, 166, { align: 'center', characterSpacing: 1.0 });
+    doc.fontSize(10).fillColor('#475569').font(fontSansB)
+       .text('OTORGA EL PRESENTE', 0, y0, { align: 'center', characterSpacing: 3 });
 
-    doc.fontSize(10.5).fillColor('#64748B').font('Times-Italic')
-       .text('A favor de:', 0, 198, { align: 'center' });
+    doc.fontSize(26).fillColor('#0A1931').font(fontTitle)
+       .text('CERTIFICADO DE RECONOCIMIENTO', 0, y0 + 22, { align: 'center', characterSpacing: 1.2 });
 
-    // Titular (tamaño idéntico al preview)
+    doc.fontSize(11).fillColor('#64748B').font('Times-Italic')
+       .text('A favor de:', 0, y0 + 58, { align: 'center' });
+
     const nombreTitular = data.nombreCompleto || data.titular || '';
     const scriptSize = fontScript === 'GreatVibes'
-      ? (nombreTitular.length > 34 ? 32 : 36)
-      : (nombreTitular.length > 34 ? 26 : 30);
+      ? (nombreTitular.length > 34 ? 36 : 42)
+      : (nombreTitular.length > 34 ? 28 : 32);
 
     doc.fontSize(scriptSize).fillColor('#0A1931').font(fontScript)
-       .text(nombreTitular, 40, 214, { width: w - 80, align: 'center' });
+       .text(nombreTitular, 40, y0 + 74, { width: w - 80, align: 'center' });
 
-    // DNI Enmascarado perfectamente alineado en la misma línea base
     const dniTexto = data.dniEnmascarado || data.dni || '---';
-    doc.fontSize(9.5);
+    doc.fontSize(10.5);
     const labelDni = 'Identificado con DNI N° ';
     const labelW = doc.font(fontSans).widthOfString(labelDni);
     const dniW = doc.font(fontSansB).widthOfString(dniTexto);
     const startDniX = (w - (labelW + dniW)) / 2;
 
-    doc.font(fontSans).fillColor('#475569').text(labelDni, startDniX, 258, { lineBreak: false });
-    doc.font(fontSansB).fillColor('#0A1931').text(dniTexto, startDniX + labelW, 258, { lineBreak: false });
+    doc.font(fontSans).fillColor('#475569').text(labelDni, startDniX, y0 + 134, { lineBreak: false });
+    doc.font(fontSansB).fillColor('#0A1931').text(dniTexto, startDniX + labelW, y0 + 134, { lineBreak: false });
 
-    // Cuerpo del texto
     const modalidad = data.modalidad || 'Prácticas Preprofesionales';
     const area = data.area_asignada || data.area || 'Ingeniería de Sistemas';
     let detalle = (data.desempeno_detalle || '').trim();
@@ -275,7 +275,7 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
     }
     const horas = `${data.total_horas || 480} horas cronológicas`;
 
-    doc.fontSize(10.2);
+    doc.fontSize(11.5);
     const segments = [
       { text: 'Por haber culminado satisfactoriamente su periodo de ', font: fontSans, color: '#334155' },
       { text: modalidad, font: fontSansB, color: '#0F172A' },
@@ -285,7 +285,7 @@ const generateCertificatePdfBuffer = (data, qrDataUrl) => {
       { text: `${horas}.`, font: fontSansB, color: '#0F172A' },
     ];
 
-    drawCenteredRichParagraph(doc, segments, 145, 286, w - 290, 15.5);
+    drawCenteredRichParagraph(doc, segments, 145, y0 + 164, w - 290, 17.5);
 
     // =========================================================================
     // 3. PIE DE PÁGINA
