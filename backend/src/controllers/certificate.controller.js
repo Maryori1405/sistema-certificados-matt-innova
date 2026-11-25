@@ -180,13 +180,16 @@ const downloadCertificatePdf = async (req, res) => {
 
 /**
  * 4. Revocar o Anular Certificado
+ * El frontend envía "motivo_revocacion"; se acepta también "motivo" por compatibilidad.
  */
 const revokeCertificate = async (req, res) => {
   try {
     const { id } = req.params;
-    const { motivo } = req.body;
+    const { motivo_revocacion, motivo } = req.body;
 
-    if (!motivo) {
+    const motivoFinal = String(motivo_revocacion || motivo || '').trim();
+
+    if (!motivoFinal) {
       return res.status(400).json({ message: 'Debe especificar el motivo formal de revocación.' });
     }
 
@@ -196,7 +199,7 @@ const revokeCertificate = async (req, res) => {
       WHERE id = $2 
       RETURNING *
     `;
-    const result = await pool.query(updateQuery, [motivo, id]);
+    const result = await pool.query(updateQuery, [motivoFinal, id]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ message: 'Certificado no encontrado.' });
