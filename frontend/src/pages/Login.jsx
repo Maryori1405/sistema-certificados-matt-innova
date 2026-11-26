@@ -41,15 +41,31 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-200/80 p-8 max-w-sm w-full space-y-5">
+    <div className="relative min-h-screen bg-[#0B1120] flex items-center justify-center p-4 overflow-hidden">
+      {/* Malla tecnológica sutil de fondo */}
+      <div
+        className="absolute inset-0 opacity-20 pointer-events-none"
+        style={{
+          backgroundImage: `radial-gradient(#3B82F6 1px, transparent 1px), radial-gradient(#06B6D4 1px, #0B1120 1px)`,
+          backgroundSize: '40px 40px',
+          backgroundPosition: '0 0, 20px 20px',
+        }}
+      />
+
+      {/* Esferas luminosas dinámicas (colores corporativos Matt Innova) */}
+      <div className="absolute -top-28 -left-28 w-96 h-96 bg-blue-600/30 rounded-full blur-3xl animate-pulse pointer-events-none" />
+      <div className="absolute -bottom-28 -right-28 w-96 h-96 bg-cyan-500/20 rounded-full blur-3xl animate-pulse pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+
+      {/* Tarjeta principal con acabado moderno y sombra profunda */}
+      <div className="relative z-10 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl shadow-blue-950/60 border border-white/20 p-8 max-w-sm w-full space-y-5">
         {/* Cabecera con Logotipo Oficial */}
         <div className="flex flex-col items-center text-center">
           <div className="w-full flex items-center justify-center mb-1">
-            <img 
-              src="/logo.png" 
-              alt="Matt Innova Solution" 
-              className="w-auto max-w-[200px] max-h-16 object-contain filter drop-shadow-sm mx-auto" 
+            <img
+              src="/logo.png"
+              alt="Matt Innova Solution"
+              className="w-auto max-w-[200px] max-h-16 object-contain filter drop-shadow-sm mx-auto"
             />
           </div>
           <p className="text-[10px] font-mono text-blue-600 font-bold uppercase tracking-wider mt-1">
@@ -77,7 +93,7 @@ export default function Login() {
                 value={correo}
                 onChange={(e) => setCorreo(e.target.value)}
                 placeholder="admin@mattinnova.com"
-                className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-500 font-medium bg-white"
+                className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 font-medium bg-white transition"
               />
             </div>
           </div>
@@ -100,7 +116,7 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-9 pr-9 py-2.5 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-500 font-medium bg-white"
+                className="w-full pl-9 pr-9 py-2.5 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 font-medium bg-white transition"
               />
               <button
                 type="button"
@@ -118,7 +134,7 @@ export default function Login() {
               <span>Recordar sesión (20 min)</span>
             </label>
             <span className="text-emerald-600 font-medium flex items-center space-x-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
               <span>Conexión HTTPS SSL</span>
             </span>
           </div>
@@ -126,7 +142,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#1E56FF] hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg shadow-md transition disabled:opacity-50 cursor-pointer"
+            className="w-full bg-gradient-to-r from-[#1E56FF] to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-semibold py-2.5 rounded-lg shadow-lg shadow-blue-600/30 transition disabled:opacity-50 cursor-pointer"
           >
             {loading ? 'Iniciando sesión...' : 'Iniciar Sesión →'}
           </button>
